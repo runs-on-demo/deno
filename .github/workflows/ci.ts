@@ -555,34 +555,14 @@ const notDocsOnly = preBuildJob.outputs.docs_only.notEquals("true");
 
 // === build job ===
 
+// Benchmark fork: the macOS and Windows arm64 builds are left out of every arm (RunsOn runs
+// neither). So is the Windows x64 release build, which only main runs: outside denoland/deno its
+// build step is skipped (isDenoland.or(use_sysroot)) and "Check deno binary" then fails, so a
+// main run on a fork can never pass. And the Linux arm64 release build: main only, and it saves
+// no cache a pull request reads. Nothing else in this file differs from upstream.
 const buildItems = handleBuildItems([{
-  ...Runners.macosX86,
-  profile: "debug",
-}, {
-  ...Runners.macosX86,
-  profile: "release",
-  skip_pr: true,
-}, {
-  ...Runners.macosArm,
-  profile: "debug",
-}, {
-  ...Runners.macosArmSelfHosted,
-  profile: "release",
-  skip_pr: true,
-}, {
   ...Runners.windowsX86,
   profile: "debug",
-}, {
-  ...Runners.windowsX86Xl,
-  profile: "release",
-  skip_pr: true,
-}, {
-  ...Runners.windowsArm,
-  profile: "debug",
-}, {
-  ...Runners.windowsArm,
-  profile: "release",
-  skip_pr: true,
 }, {
   ...Runners.linuxX86Xl,
   profile: "release",
@@ -597,11 +577,6 @@ const buildItems = handleBuildItems([{
 }, {
   ...Runners.linuxArm,
   profile: "debug",
-}, {
-  ...Runners.linuxArmXl,
-  profile: "release",
-  use_sysroot: true,
-  skip_pr: true,
 }]);
 
 const buildJobs = buildItems.map((rawBuildItem) => {
@@ -1795,10 +1770,6 @@ const benchJob = job(
 const lintMatrix = defineMatrix({
   include: [{
     ...Runners.linuxX86,
-    profile: "debug",
-    job: "lint",
-  }, {
-    ...Runners.macosArm,
     profile: "debug",
     job: "lint",
   }, {
