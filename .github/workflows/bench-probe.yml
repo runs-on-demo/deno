@@ -9,16 +9,40 @@ jobs:
       matrix:
         runner:
           - 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
-          - 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false'
           - ubuntu-24.04
     runs-on: ${{ matrix.runner }}
     steps:
-      - run: |
-          set +e
-          uptime; nproc; free -g | sed -n 2p; df -h / | tail -1
-          echo "apt lists: $(ls /var/lib/apt/lists | wc -l)"
-          dpkg -s man-db 2>&1 | sed -n 1,2p
-          ps aux | grep -E "apt|dpkg|unattended|ssm" | grep -v grep | cut -c1-150
+      - name: apt-get update first
+        run: |
+          echo "apt lists before: $(ls /var/lib/apt/lists | wc -l)"
+          s=$(date +%s.%N)
+          sudo apt-get update > /tmp/update.log 2>&1; echo "update exit $?"
+          e=$(date +%s.%N); echo "update seconds: $(echo "$e - $s" | bc)"
+          tail -3 /tmp/update.log
+          echo "apt lists after: $(ls /var/lib/apt/lists | wc -l)"
+      - name: the workflow's sysroot step, up to the sysroot unpack
+        timeout-minutes: 10
+        run: |-
           export DEBIAN_FRONTEND=noninteractive
-          sudo apt-get -qq remove --purge -y man-db; echo "man-db exit $?"
-          sudo apt-get -qq remove 'clang-12*' 'clang-13*' 'clang-14*' 'clang-15*' 'clang-16*' 'clang-17*' 'clang-18*' 'clang-19*' 'clang-20*' 'clang-21*' 'llvm-12*' 'llvm-13*' 'llvm-14*' 'llvm-15*' 'llvm-16*' 'llvm-17*' 'llvm-18*' 'llvm-19*' 'llvm-20*' 'llvm-21*' 'lld-12*' 'lld-13*' 'lld-14*' 'lld-15*' 'lld-16*' 'lld-17*' 'lld-18*' 'lld-19*' 'lld-20*' 'lld-21*' 2>&1 | tail -5; echo "clang exit ${PIPESTATUS[0]}"
+          sudo apt-get -qq remove --purge -y man-db > /dev/null 2> /dev/null
+          sudo apt-get -qq remove   'clang-12*' 'clang-13*' 'clang-14*' 'clang-15*' 'clang-16*' 'clang-17*' 'clang-18*' 'clang-19*' 'clang-20*' 'clang-21*' 'llvm-12*' 'llvm-13*' 'llvm-14*' 'llvm-15*' 'llvm-16*' 'llvm-17*' 'llvm-18*' 'llvm-19*' 'llvm-20*' 'llvm-21*' 'lld-12*' 'lld-13*' 'lld-14*' 'lld-15*' 'lld-16*' 'lld-17*' 'lld-18*' 'lld-19*' 'lld-20*' 'lld-21*' > /dev/null 2> /dev/null
+          echo "remove passed"
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" |
+            sudo dd of=/etc/apt/sources.list.d/llvm-toolchain-noble-22.list
+          curl https://apt.llvm.org/llvm-snapshot.gpg.key |
+            gpg --dearmor                                 |
+          sudo dd of=/etc/apt/trusted.gpg.d/llvm-snapshot.gpg
+          sudo apt-get update > /dev/null
+          sudo apt-get install -y --no-install-recommends clang-22 lld-22 clang-tools-22 clang-format-22 clang-tidy-22 > /dev/null
+          (yes '' | sudo update-alternatives --force --all) > /dev/null 2> /dev/null || true
+          clang-22 --version | head -1
+          echo "Decompressing sysroot..."
+          wget -q https://github.com/denoland/deno_sysroot_build/releases/download/sysroot-20250207/sysroot-`uname -m`.tar.xz -O /tmp/sysroot.tar.xz
+          cd /
+          xzcat /tmp/sysroot.tar.xz | sudo tar -x
+          sudo mount --rbind /dev /sysroot/dev
+          sudo mount --rbind /sys /sysroot/sys
+          sudo mount --rbind /home /sysroot/home
+          sudo mount -t proc /proc /sysroot/proc
+          cat /sysroot/.env | head -5
+          echo "Done."; df -h / | tail -1
