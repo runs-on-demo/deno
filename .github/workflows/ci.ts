@@ -22,6 +22,13 @@ const cacheVersion = 127;
 
 const ubuntuX86Runner = "ubuntu-24.04";
 const ubuntuARMRunner = "ubuntu-24.04-arm";
+// Benchmark arm B: the Linux jobs that build, lint and test run on RunsOn, on machines of the
+// same shape as GitHub's (4 vCPU, 16 GB), on demand. Stubs, pre-build, bench and ci status stay
+// on GitHub's runners.
+const runsOnX86Runner =
+  "runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false";
+const runsOnARMRunner =
+  "runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false";
 const ubuntuARMXlRunner = "ubuntu-24.04-arm64-xl";
 const windowsX86Runner = "windows-2022";
 const windowsX86XlRunner = "windows-2022-xl";
@@ -43,17 +50,17 @@ const Runners = {
   linuxX86: {
     os: "linux",
     arch: "x86_64",
-    runner: ubuntuX86Runner,
+    runner: runsOnX86Runner,
   },
   linuxX86Xl: {
     os: "linux",
     arch: "x86_64",
-    runner: ubuntuX86Runner,
+    runner: runsOnX86Runner,
   },
   linuxArm: {
     os: "linux",
     arch: "aarch64",
-    runner: ubuntuARMRunner,
+    runner: runsOnARMRunner,
   },
   linuxArmXl: {
     os: "linux",
@@ -1685,7 +1692,10 @@ const buildJobs = buildItems.map((rawBuildItem) => {
 
 // === bench job ===
 
-const benchProfile = defineExprObj(Runners.linuxX86Xl);
+const benchProfile = defineExprObj({
+  ...Runners.linuxX86Xl,
+  runner: ubuntuX86Runner,
+});
 const benchCacheSteps = createCargoCacheHomeStep({
   ...benchProfile,
   cachePrefix: "bench",
