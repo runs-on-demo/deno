@@ -1,5 +1,5 @@
 const { promise, resolve } = Promise.withResolvers<void>();
-const listener = Deno.listen({ port: 4319 });
+const listener = Deno.listen({ port: 4329 });
 console.log("READY");
 const conn = await listener.accept();
 // @ts-ignore `Deno.serveHttp()` was soft-removed in Deno 2.

@@ -2755,7 +2755,7 @@ async fn websocket_server_multi_field_connection_header() {
   let msg = std::str::from_utf8(&buffer).unwrap();
   assert_eq!(msg, "READY");
 
-  let stream = tokio::net::TcpStream::connect("localhost:4319")
+  let stream = tokio::net::TcpStream::connect("localhost:4329")
     .await
     .unwrap();
   let req = http::Request::builder()
@@ -2766,7 +2766,7 @@ async fn websocket_server_multi_field_connection_header() {
       fastwebsockets::handshake::generate_key(),
     )
     .header("Sec-WebSocket-Version", "13")
-    .uri("ws://localhost:4319")
+    .uri("ws://localhost:4329")
     .body(http_body_util::Empty::<Bytes>::new())
     .unwrap();
 

@@ -28,6 +28,15 @@ jobs:
       skip_deno_core_test: '${{ steps.deno_core_changes.outputs.skip_deno_core_test }}'
       docs_only: '${{ steps.docs_only_changes.outputs.docs_only }}'
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: 'github.event_name == ''pull_request'' && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: github.event_name == 'pull_request'
         run: |-
@@ -69,6 +78,15 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '(contains(github.event.pull_request.labels.*.name, ''ci-bench'') || github.ref == ''refs/heads/main'') && !startsWith(github.ref, ''refs/tags/'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '(contains(github.event.pull_request.labels.*.name, ''ci-bench'') || github.ref == ''refs/heads/main'') && !startsWith(github.ref, ''refs/tags/'')'
         run: |-
@@ -292,8 +310,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: 'startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         run: |-
           git config --global core.symlinks true
@@ -482,8 +510,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'')'
         run: |-
@@ -643,6 +681,15 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'')'
         run: |-
@@ -770,8 +817,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: 'startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         run: |-
           git config --global core.symlinks true
@@ -1293,8 +1350,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'')'
         run: |-
@@ -1564,8 +1631,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'')'
         run: |-
@@ -1674,8 +1751,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: 'startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         run: |-
           git config --global core.symlinks true
@@ -1966,8 +2053,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'')'
         run: |-
@@ -2234,6 +2331,15 @@ jobs:
     runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
     timeout-minutes: 30
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'')'
         run: |-
@@ -2357,8 +2463,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: 'startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         run: |-
           git config --global core.symlinks true
@@ -2547,8 +2663,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'') && (matrix.shard_index == 0 || github.event_name == ''pull_request'')'
         run: |-
@@ -2720,6 +2846,15 @@ jobs:
     runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false'
     timeout-minutes: 30
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'')'
         run: |-
@@ -2862,6 +2997,15 @@ jobs:
             profile: debug
             job: lint
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: 'startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         run: |-
           git config --global core.symlinks true
@@ -2985,6 +3129,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
       - name: Free disk space
@@ -2992,6 +3137,15 @@ jobs:
         run: |-
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
           df -h
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'')'
         run: |-
@@ -3219,8 +3373,18 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
+      OTEL_EXPORTER_OTLP_PROTOCOL: ''
       RUST_LIB_BACKTRACE: 0
     steps:
+      - name: 'bench trial: RunsOn machine differences'
+        if: '!startsWith(github.ref, ''refs/tags/'') && startsWith(runner.name, ''runs-on--'')'
+        run: |-
+          sudo apt-get update > /dev/null
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=1.1.1.1\nDomains=~10.in-addr.arpa\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf
+          sudo systemctl restart systemd-resolved
+          getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'
+          env | grep -E '^(OTEL_|TRACEPARENT)' || true
       - name: Configure git
         if: '!startsWith(github.ref, ''refs/tags/'')'
         run: |-
