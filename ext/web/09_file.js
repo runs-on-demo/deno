@@ -490,8 +490,7 @@ class Blob {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(BlobPrototype, this) &&
-          this[webidl.brand] === webidl.brand,
+        evaluate: ObjectPrototypeIsPrototypeOf(BlobPrototype, this),
         keys: [
           "size",
           "type",
@@ -610,8 +609,7 @@ class File extends Blob {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(FilePrototype, this) &&
-          this[webidl.brand] === webidl.brand,
+        evaluate: ObjectPrototypeIsPrototypeOf(FilePrototype, this),
         keys: [
           "name",
           "size",

@@ -322,8 +322,7 @@ class AbortSignal extends EventTarget {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(AbortSignalPrototype, this) &&
-          this[webidl.brand] === webidl.brand,
+        evaluate: ObjectPrototypeIsPrototypeOf(AbortSignalPrototype, this),
         keys: [
           "aborted",
           "reason",
@@ -360,9 +359,7 @@ class AbortController {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate:
-          ObjectPrototypeIsPrototypeOf(AbortControllerPrototype, this) &&
-          this[webidl.brand] === webidl.brand,
+        evaluate: ObjectPrototypeIsPrototypeOf(AbortControllerPrototype, this),
         keys: [
           "signal",
         ],
