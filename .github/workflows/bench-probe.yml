@@ -2,6 +2,7 @@ name: bench probe
 on:
   push:
     branches: [trial/apt-probe]
+permissions: {}
 jobs:
   probe:
     strategy:
@@ -9,40 +10,36 @@ jobs:
       matrix:
         runner:
           - 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+          - 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false'
+          - 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false'
           - ubuntu-24.04
+          - ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - name: apt-get update first
+      - name: who listens
         run: |
-          echo "apt lists before: $(ls /var/lib/apt/lists | wc -l)"
-          s=$(date +%s.%N)
-          sudo apt-get update > /tmp/update.log 2>&1; echo "update exit $?"
-          e=$(date +%s.%N); echo "update seconds: $(echo "$e - $s" | bc)"
-          tail -3 /tmp/update.log
-          echo "apt lists after: $(ls /var/lib/apt/lists | wc -l)"
-      - name: the workflow's sysroot step, up to the sysroot unpack
-        timeout-minutes: 10
-        run: |-
-          export DEBIAN_FRONTEND=noninteractive
-          sudo apt-get -qq remove --purge -y man-db > /dev/null 2> /dev/null
-          sudo apt-get -qq remove   'clang-12*' 'clang-13*' 'clang-14*' 'clang-15*' 'clang-16*' 'clang-17*' 'clang-18*' 'clang-19*' 'clang-20*' 'clang-21*' 'llvm-12*' 'llvm-13*' 'llvm-14*' 'llvm-15*' 'llvm-16*' 'llvm-17*' 'llvm-18*' 'llvm-19*' 'llvm-20*' 'llvm-21*' 'lld-12*' 'lld-13*' 'lld-14*' 'lld-15*' 'lld-16*' 'lld-17*' 'lld-18*' 'lld-19*' 'lld-20*' 'lld-21*' > /dev/null 2> /dev/null
-          echo "remove passed"
-          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" |
-            sudo dd of=/etc/apt/sources.list.d/llvm-toolchain-noble-22.list
-          curl https://apt.llvm.org/llvm-snapshot.gpg.key |
-            gpg --dearmor                                 |
-          sudo dd of=/etc/apt/trusted.gpg.d/llvm-snapshot.gpg
-          sudo apt-get update > /dev/null
-          sudo apt-get install -y --no-install-recommends clang-22 lld-22 clang-tools-22 clang-format-22 clang-tidy-22 > /dev/null
-          (yes '' | sudo update-alternatives --force --all) > /dev/null 2> /dev/null || true
-          clang-22 --version | head -1
-          echo "Decompressing sysroot..."
-          wget -q https://github.com/denoland/deno_sysroot_build/releases/download/sysroot-20250207/sysroot-`uname -m`.tar.xz -O /tmp/sysroot.tar.xz
-          cd /
-          xzcat /tmp/sysroot.tar.xz | sudo tar -x
-          sudo mount --rbind /dev /sysroot/dev
-          sudo mount --rbind /sys /sysroot/sys
-          sudo mount --rbind /home /sysroot/home
-          sudo mount -t proc /proc /sysroot/proc
-          cat /sysroot/.env | head -5
-          echo "Done."; df -h / | tail -1
+          set +e
+          echo "P1 cpu: $(lscpu | grep -E 'Model name' | head -1 | sed 's/  */ /g')"
+          sudo ss -ltnpH | awk '{print "P1 listen:", $4, $6}' | sort -u
+          echo "P1 4319: $(sudo ss -ltnpH 'sport = :4319' | awk '{print $4, $6}')"
+      - name: reverse dns of 10.0.0.0
+        run: |
+          set +e
+          echo "P2 resolv: $(grep -E '^(nameserver|search)' /etc/resolv.conf | tr '\n' ' ')"
+          echo "P2 upstream: $(resolvectl dns 2>/dev/null | tr '\n' ' ')"
+          echo "P2 getent: $(getent hosts 10.0.0.0) exit $?"
+          python3 -c "import socket; print('P2 getnameinfo:', socket.getnameinfo(('10.0.0.0', 80), socket.NI_NAMEREQD))" 2>&1 | tail -1 | sed 's/^/P2 py: /'
+      - name: gzip message with upstream's own canary build
+        run: |
+          set +e
+          cd /tmp
+          curl -fsSLO "https://dl.deno.land/canary/ed6ff86f71d8550799259dd5e781f833181780c9/deno-$(uname -m)-unknown-linux-gnu.zip"; echo "P3 download exit $?"
+          unzip -q -o deno-*.zip
+          ./deno --version | head -1 | sed 's/^/P3 /'
+          cat > g.ts <<'TS'
+          try { await new DecompressionStream("gzip").writable.close(); console.log("P3 gzip: no error"); }
+          catch (e) { console.log("P3 gzip:", e.name, "|", e.message); }
+          TS
+          sed -i 's/^          //' g.ts
+          for i in 1 2 3; do ./deno run g.ts; done
+          grep -m1 -E '^(Features|flags)' /proc/cpuinfo | cut -c1-600 | sed 's/^/P3 /'
