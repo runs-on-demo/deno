@@ -276,6 +276,17 @@ function handleBuildItems(items: {
 
 // shared steps
 const cloneRepoStep = step({
+  // bench arm B: what RunsOn's machines need before Deno's steps and tests pass
+  name: "bench: RunsOn machine differences",
+  if: "startsWith(runner.name, 'runs-on--')",
+  run: [
+    "sudo apt-get update > /dev/null",
+    "sudo mkdir -p /etc/systemd/resolved.conf.d",
+    "printf '[Resolve]\\nDNS=1.1.1.1\\nDomains=~10.in-addr.arpa\\n' | sudo tee /etc/systemd/resolved.conf.d/bench.conf",
+    "sudo systemctl restart systemd-resolved",
+    "getent hosts 10.0.0.0 || echo 'no name for 10.0.0.0'",
+  ],
+}, {
   name: "Configure git",
   run: [
     "git config --global core.symlinks true",
@@ -660,6 +671,7 @@ const buildJobs = buildItems.map((rawBuildItem) => {
   const env = {
     CARGO_TERM_COLOR: "always",
     RUST_BACKTRACE: "full",
+    OTEL_EXPORTER_OTLP_PROTOCOL: "",
     // disable anyhow's library backtrace
     RUST_LIB_BACKTRACE: 0,
   };
@@ -1906,6 +1918,7 @@ const denoCoreTestJob = job("deno-core-test", {
   env: {
     CARGO_TERM_COLOR: "always",
     RUST_BACKTRACE: "full",
+    OTEL_EXPORTER_OTLP_PROTOCOL: "",
     RUST_LIB_BACKTRACE: 0,
   },
   steps: step.if(isNotTag)(
@@ -1985,6 +1998,7 @@ const denoCoreMiriJob = job("deno-core-miri", {
   env: {
     CARGO_TERM_COLOR: "always",
     RUST_BACKTRACE: "full",
+    OTEL_EXPORTER_OTLP_PROTOCOL: "",
     RUST_LIB_BACKTRACE: 0,
   },
   steps: step.if(isNotTag)(
