@@ -17,18 +17,8 @@ jobs:
       matrix:
         include:
           - { name: github-arm-1, runner: ubuntu-24.04-arm }
-          - { name: github-arm-2, runner: ubuntu-24.04-arm }
           - { name: m9g-1, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
           - { name: m9g-2, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m9g-3, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m9g-4, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m9g-5, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m9g-6, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m9g-7, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m9g-8, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m8g-1, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m8g-2, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
-          - { name: m8g-3, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
     name: coverage ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -108,12 +98,13 @@ jobs:
             echo "RESULT ${MATRIX_NAME} $label: worker2.js missing in $miss of 20 ($empty with an empty file left behind)"
           }
           try "as the test runs it" coverage/worker/main2.js
-          for ms in 0 1 2 5 10 20 50; do
-            sed "s|^worker.terminate();|await new Promise((r) => setTimeout(r, $ms)); worker.terminate();|" coverage/worker/main2.js > coverage/worker/main2-$ms.js
-            try "pause ${ms} ms before terminate" coverage/worker/main2-$ms.js
-          done
-          try "one cpu (taskset 0)" coverage/worker/main2.js taskset -c 0
-          try "two cpus (taskset 0,1)" coverage/worker/main2.js taskset -c 0,1
+          # the pause after terminate: if the worker's coverage is still missing, it was lost when
+          # terminate arrived, not because the process ended too soon
+          sed 's|^worker.terminate();|worker.terminate(); await new Promise((r) => setTimeout(r, 200));|' coverage/worker/main2.js > coverage/worker/main2-after.js
+          try "pause 200 ms after terminate" coverage/worker/main2-after.js
+          # the worker answers from a timer, so its message handler has returned before main hears of it
+          sed 's|^worker.terminate();|await new Promise((r) => setTimeout(r, 0)); worker.terminate(); await new Promise((r) => setTimeout(r, 200));|' coverage/worker/main2.js > coverage/worker/main2-both.js
+          try "pause 0 ms before and 200 ms after" coverage/worker/main2-both.js
           try "as the test runs it, again" coverage/worker/main2.js
         env:
           MATRIX_NAME: ${{ matrix.name }}
