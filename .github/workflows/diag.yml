@@ -1,7 +1,8 @@
-# bench diagnostic, not a sample: does integration::coverage::worker_coverage2 fail because of
-# the binary a run built, or because of the machine the test ran on? Runs the test's two commands
-# with the debug binaries of three runs where it failed (F) and two where it passed (P), on
-# GitHub's arm64 runner and on the RunsOn machine the failures happened on.
+# bench diagnostic, not a sample: integration::coverage::worker_coverage2 loses the worker's
+# coverage on some m9g.xlarge machines every time and on others never. What separates them?
+# The test's two commands with one debug binary from a run where the test passed, on several
+# machines at once, with the machine's details, a thread wake-up timing, and the same test with
+# a pause before worker.terminate().
 name: diag
 on:
   push:
@@ -15,10 +16,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: github-arm
-            runner: ubuntu-24.04-arm
-          - name: runson-m9g
-            runner: runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb
+          - { name: github-arm-1, runner: ubuntu-24.04-arm }
+          - { name: github-arm-2, runner: ubuntu-24.04-arm }
+          - { name: m9g-1, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-2, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-3, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-4, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-5, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-6, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-7, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-8, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m8g-1, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m8g-2, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m8g-3, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
     name: coverage ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -28,57 +38,82 @@ jobs:
           sparse-checkout: tests/testdata/coverage
       - name: Machine
         run: |
-          uname -a
-          lscpu | head -25
-          nproc; free -m
-      - name: Download the binaries
+          uname -r
+          lscpu | grep -E 'Model name|Stepping|^CPU\(s\)|L2 cache|L3 cache'
+          echo "MACHINE az=${RUNS_ON_AWS_AZ:-none} type=${RUNS_ON_INSTANCE_TYPE:-github} id=${RUNS_ON_INSTANCE_ID:-none}"
+          echo "clocksource: $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+          echo "cpuidle driver: $(cat /sys/devices/system/cpu/cpuidle/current_driver 2>/dev/null || echo none)"
+          for s in /sys/devices/system/cpu/cpu0/cpuidle/state*; do [ -d "$s" ] && echo "cpuidle $(basename $s): $(cat $s/name) latency=$(cat $s/latency)us residency=$(cat $s/residency)us"; done || true
+          cat /proc/cmdline
+          uptime
+          ps -eo pcpu,comm --sort=-pcpu | head -8
+      - name: Thread wake-up timing
+        run: |
+          cat > "$RUNNER_TEMP/pp.c" <<'C'
+          #define _GNU_SOURCE
+          #include <pthread.h>
+          #include <sched.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <time.h>
+          #include <unistd.h>
+          // Two threads pass one byte back and forth over two pipes: each pass wakes a sleeping
+          // thread. Prints microseconds per round trip. Arguments: cpu of each thread, or -1.
+          static int a[2], b[2], n = 20000;
+          static void pin(int c) { if (c < 0) return; cpu_set_t s; CPU_ZERO(&s); CPU_SET(c, &s); pthread_setaffinity_np(pthread_self(), sizeof s, &s); }
+          static void *echo(void *p) { char x; pin(*(int *)p); for (int i = 0; i < n; i++) { if (read(a[0], &x, 1) != 1) break; if (write(b[1], &x, 1) != 1) break; } return 0; }
+          int main(int argc, char **argv) {
+            int c0 = atoi(argv[1]), c1 = atoi(argv[2]); pthread_t t; char x = 1; struct timespec s, e;
+            if (pipe(a) || pipe(b)) return 1;
+            pthread_create(&t, 0, echo, &c1); pin(c0); usleep(100000);
+            clock_gettime(CLOCK_MONOTONIC, &s);
+            for (int i = 0; i < n; i++) { if (write(a[1], &x, 1) != 1) return 1; if (read(b[0], &x, 1) != 1) return 1; }
+            clock_gettime(CLOCK_MONOTONIC, &e);
+            printf("%.1f\n", ((e.tv_sec - s.tv_sec) * 1e9 + (e.tv_nsec - s.tv_nsec)) / 1e3 / n);
+            pthread_join(t, 0); return 0;
+          }
+          C
+          sed -i 's/^          //' "$RUNNER_TEMP/pp.c"
+          gcc -O2 -pthread -o "$RUNNER_TEMP/pp" "$RUNNER_TEMP/pp.c"
+          echo "WAKE two cpus (0 and 1), us per round trip: $($RUNNER_TEMP/pp 0 1) $($RUNNER_TEMP/pp 0 1) $($RUNNER_TEMP/pp 0 1)"
+          echo "WAKE one cpu (0 and 0), us per round trip: $($RUNNER_TEMP/pp 0 0) $($RUNNER_TEMP/pp 0 0) $($RUNNER_TEMP/pp 0 0)"
+          echo "WAKE unpinned, us per round trip: $($RUNNER_TEMP/pp -1 -1) $($RUNNER_TEMP/pp -1 -1) $($RUNNER_TEMP/pp -1 -1)"
+      - name: Download the binary
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for r in 48064083707 48065444824 48073963543 48066707703 48069198720; do
-            for i in 1 2 3 4 5; do
-              gh run download "$r" -R "$GITHUB_REPOSITORY" -n debug-linux-aarch64-deno -D "$RUNNER_TEMP/bin/$r" && break
-              sleep 10
-            done
-            chmod +x "$RUNNER_TEMP/bin/$r/deno"
-            sha256sum "$RUNNER_TEMP/bin/$r/deno"
+          for i in 1 2 3 4 5; do
+            gh run download 48069198720 -R "$GITHUB_REPOSITORY" -n debug-linux-aarch64-deno -D "$RUNNER_TEMP/bin" && break
+            sleep 10
           done
-      - name: The test's two commands, 20 times per binary
+          chmod +x "$RUNNER_TEMP/bin/deno"
+          sha256sum "$RUNNER_TEMP/bin/deno"
+      - name: The test's two commands, and the same with a pause before terminate
         working-directory: tests/testdata
         run: |
-          for r in F:48064083707 F:48065444824 F:48073963543 P:48066707703 P:48069198720; do
-            bin=$RUNNER_TEMP/bin/${r#*:}/deno
-            miss=0; shown=0
+          bin=$RUNNER_TEMP/bin/deno
+          try() { # <label> <script> [prefix command...]
+            local label=$1 script=$2; shift 2
+            local miss=0 empty=0
             for i in $(seq 20); do
               d=$(mktemp -d)
               export DENO_DIR=$(mktemp -d)
-              "$bin" test --quiet --allow-read --coverage="$d/cov" coverage/worker/main2.js > /dev/null 2>&1 || echo "test exit $?"
+              "$@" "$bin" test --quiet --allow-read --coverage="$d/cov" "$script" > /dev/null 2>&1 || echo "test exit $?"
               n=$("$bin" coverage --detailed "$d/cov/" 2> /dev/null | grep -c 'worker2.js' || true)
               if [ "$n" = 0 ]; then
                 miss=$((miss+1))
-                if [ $shown = 0 ]; then
-                  shown=1
-                  echo "--- first miss of $r: files and urls in the coverage directory"
-                  ls -l "$d/cov"
-                  grep -h '"url"' "$d"/cov/*.json || true
-                fi
+                [ -n "$(find "$d/cov" -name '*.json' -size 0)" ] && empty=$((empty+1))
               fi
             done
-            echo "RESULT $r: worker2.js missing from the report in $miss of 20"
+            echo "RESULT ${MATRIX_NAME} $label: worker2.js missing in $miss of 20 ($empty with an empty file left behind)"
+          }
+          try "as the test runs it" coverage/worker/main2.js
+          for ms in 0 1 2 5 10 20 50; do
+            sed "s|^worker.terminate();|await new Promise((r) => setTimeout(r, $ms)); worker.terminate();|" coverage/worker/main2.js > coverage/worker/main2-$ms.js
+            try "pause ${ms} ms before terminate" coverage/worker/main2-$ms.js
           done
-      - name: Same, with the worker given 300 ms before terminate (first failing binary)
-        working-directory: tests/testdata
-        run: |
-          sed 's|^worker.terminate();|await new Promise((r) => setTimeout(r, 300)); worker.terminate();|' coverage/worker/main2.js > coverage/worker/main2b.js
-          for r in F:48064083707 P:48066707703; do
-            bin=$RUNNER_TEMP/bin/${r#*:}/deno
-            miss=0
-            for i in $(seq 20); do
-              d=$(mktemp -d)
-              export DENO_DIR=$(mktemp -d)
-              "$bin" test --quiet --allow-read --coverage="$d/cov" coverage/worker/main2b.js > /dev/null 2>&1 || echo "test exit $?"
-              n=$("$bin" coverage --detailed "$d/cov/" 2> /dev/null | grep -c 'worker2.js' || true)
-              [ "$n" = 0 ] && miss=$((miss+1))
-            done
-            echo "RESULT-DELAYED $r: worker2.js missing from the report in $miss of 20"
-          done
+          try "one cpu (taskset 0)" coverage/worker/main2.js taskset -c 0
+          try "two cpus (taskset 0,1)" coverage/worker/main2.js taskset -c 0,1
+          try "as the test runs it, again" coverage/worker/main2.js
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
