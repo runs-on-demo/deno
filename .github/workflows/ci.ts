@@ -735,7 +735,10 @@ const buildJobs = buildItems.map((rawBuildItem) => {
         const preRelease = step(
           {
             name: "Pre-release (linux)",
-            if: isLinux.and(isDenoland),
+            // bench: upstream runs this step on every pull request (isLinux.and(isDenoland));
+            // the fork is not denoland/deno, so the gate is opened here. The commands are
+            // upstream's, and the uploads that use its output keep their own gates.
+            if: isLinux,
             run: [
               "cd target/release",
               `./deno -A ../../tools/release/create_symcache.ts deno-${buildItem.arch}-unknown-linux-gnu.symcache`,

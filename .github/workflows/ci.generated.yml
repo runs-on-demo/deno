@@ -1092,7 +1092,6 @@ jobs:
           du -h deno.symcache
           du -h target/release/deno
       - name: Pre-release (linux)
-        if: github.repository == 'denoland/deno'
         run: |-
           cd target/release
           ./deno -A ../../tools/release/create_symcache.ts deno-x86_64-unknown-linux-gnu.symcache
