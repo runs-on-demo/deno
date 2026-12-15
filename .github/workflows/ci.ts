@@ -1438,6 +1438,17 @@ const buildJobs = buildItems.map((rawBuildItem) => {
             run: "cargo build --release -p test_ffi",
           },
           {
+            // bench, in every arm: the pseudo-tty tests share ~/.cache/deno, which does not
+            // exist yet, and start together. One of them then deletes the cache database
+            // another is creating (cli/cache/cache_db.rs, open_connection) and a debug build
+            // panics: "database disk image is malformed". With the directory there, no delete.
+            name: "bench: make Deno's cache directory",
+            if: buildItem.os.equals("linux").and(
+              testCrateNameExpr.equals("node_compat"),
+            ),
+            run: 'mkdir -p "$HOME/.cache/deno"',
+          },
+          {
             name: "Test (debug)",
             if: isDebug,
             run:

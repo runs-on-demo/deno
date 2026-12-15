@@ -10,4 +10,5 @@ worker.onerror = (e) => {
 };
 worker.postMessage("hello main2");
 await p.promise;
+await new Promise((resolve) => setTimeout(resolve, 0));
 worker.terminate();
