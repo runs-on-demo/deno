@@ -1,0 +1,67 @@
+# bench diagnostic, not a sample: do Deno's two cache and coverage races depend on the machine,
+# and do our fixes hold on the machines that failed? Deno 2.9.8's release binary.
+name: diag
+on:
+  push:
+    branches: ['diag/**']
+permissions:
+  contents: read
+jobs:
+  races:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: github-arm, runner: ubuntu-24.04-arm, target: aarch64 }
+          - { name: github-x64, runner: ubuntu-24.04, target: x86_64 }
+          - { name: m9g-1, target: aarch64, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m9g-2, target: aarch64, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb' }
+          - { name: m8azn-1, target: x86_64, runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb' }
+    name: races ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      NAME: ${{ matrix.name }}
+    steps:
+      - name: Is Deno's cache directory there before anything runs?
+        run: |
+          echo "DIR $NAME HOME=$HOME DENO_DIR=${DENO_DIR:-unset} XDG_CACHE_HOME=${XDG_CACHE_HOME:-unset}"
+          if [ -e "$HOME/.cache/deno" ]; then echo "DIR $NAME ~/.cache/deno exists"; ls -la "$HOME/.cache/deno"; else echo "DIR $NAME ~/.cache/deno does not exist"; fi
+          ls -la "$HOME/.cache" || true
+          command -v deno || echo "no deno in the image"
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            bench-diag
+            tests/testdata/coverage
+      - name: Deno 2.9.8
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/deno.zip" "https://github.com/denoland/deno/releases/download/v2.9.8/deno-${{ matrix.target }}-unknown-linux-gnu.zip"
+          mkdir -p "$RUNNER_TEMP/bin" && unzip -q "$RUNNER_TEMP/deno.zip" -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Code cache race
+        run: |
+          for mode in fresh keepdir; do
+            for parallel in 4 8; do
+              bench-diag/code-cache-race.sh 300 $parallel $mode | sed "s/^/CACHE $NAME $mode $parallel at once: /"
+            done
+          done
+      - name: Coverage race, the test as it was and with our fix
+        working-directory: tests/testdata
+        run: |
+          cp ../../bench-diag/main2-orig.js coverage/worker/main2-orig.js
+          try() { # <label> <script>
+            miss=0; pct=""
+            for i in $(seq 40); do
+              d=$(mktemp -d); export DENO_DIR="$d/dd"
+              deno test --quiet --allow-read --coverage="$d/cov" "$2" > /dev/null 2>&1 || echo "test exit $?"
+              NO_COLOR=1 deno coverage --detailed "$d/cov/" > "$d/out" 2> /dev/null
+              grep -q 'worker2.js' "$d/out" || miss=$((miss+1))
+              pct=$(grep -o 'main2.*%.*' "$d/out" | head -1)
+            done
+            echo "COVERAGE $NAME $1: worker2.js missing in $miss of 40; last: $pct"
+          }
+          try "as it was" coverage/worker/main2-orig.js
+          try "with our fix" coverage/worker/main2.js
+          try "as it was, again" coverage/worker/main2-orig.js
