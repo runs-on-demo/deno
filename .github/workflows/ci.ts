@@ -34,6 +34,10 @@ const runsOnX86Runner = runsOnX64("cpu=4/ram=8+32/family=c8a+m8a+r8a");
 const runsOnX86ReleaseBuildRunner = runsOnX64(
   "cpu=16/ram=32+128/family=c8a+m8a+r8a",
 );
+// bench arm D: the desktop and QuickJS runtimes' own job, off the critical path
+const runsOnX86RuntimesBuildRunner = runsOnX64(
+  "cpu=4/ram=16+32/family=m8a+r8a",
+);
 const runsOnARMRunner = runsOnARM("cpu=4/ram=8+32/family=c9g+m9g+r9g");
 // the debug build and the libs tests: 7.7 and 8.5 GB used in arm B
 const runsOnARMMoreMemoryRunner = runsOnARM("cpu=4/ram=16+32/family=m9g+r9g");
@@ -637,6 +641,13 @@ const buildJobs = buildItems.map((rawBuildItem) => {
   // release tags, so restrict the extra passes to those; PRs (and anyone
   // iterating on the ordering tooling) can opt back in with the `ci-full` label.
   const runStartupOrder = isMainOrTag.or(hasCiFullLabel);
+  // `wpt` and the release tests only need deno, denort and test_server. On pull
+  // requests the desktop and QuickJS runtimes are built in a job of their own
+  // (build-runtimes), so that nothing waits for them but "ci status". Main and
+  // tags keep building everything in one job: they save the cache both jobs
+  // restore, and they publish from one target directory.
+  const splitsRuntimes = rawBuildItem.profile === "release" &&
+    rawBuildItem.os === "linux" && rawBuildItem.arch === "x86_64";
   const isLinux = buildItem.os.equals("linux");
   const isWindows = buildItem.os.equals("windows");
   const isMacos = buildItem.os.equals("macos");
@@ -709,6 +720,82 @@ const buildJobs = buildItems.map((rawBuildItem) => {
     if: buildItem.use_sysroot,
     ...sysRootConfig,
   });
+  const runtimesPreReleaseStep = step({
+    name: "Pre-release runtimes (linux)",
+    run: [
+      "cd target/release",
+      "strip --remove-section=.eh_frame --remove-section=.eh_frame_hdr ./libdenort.so",
+      "if readelf -SW ./libdenort.so | grep -Eq '\\.eh_frame(_hdr)?'; then echo 'unwind sections remain in libdenort.so'; exit 1; fi",
+      "if readelf -lW ./libdenort.so | grep -q GNU_EH_FRAME; then echo 'PT_GNU_EH_FRAME remains in libdenort.so'; exit 1; fi",
+      `zip -r libdenort-${buildItem.arch}-unknown-linux-gnu.zip libdenort.so`,
+      `shasum -a 256 libdenort-${buildItem.arch}-unknown-linux-gnu.zip > libdenort-${buildItem.arch}-unknown-linux-gnu.zip.sha256sum`,
+      // QuickJS denort/libdenort for `deno compile --engine quickjs`.
+      // Reuse the same target dir (a second one would exceed runner
+      // disk). Back up the v8 binaries and restore them even if the
+      // QuickJS build fails so later release steps never see a partial
+      // or wrong-engine runtime.
+      "restore_v8_runtimes() {",
+      "  test ! -e denort.v8 || mv -f denort.v8 denort",
+      "  test ! -e libdenort.v8.so || mv -f libdenort.v8.so libdenort.so",
+      "}",
+      "trap restore_v8_runtimes EXIT",
+      // The build-runtimes job has no v8 denort to keep.
+      "test ! -e denort || mv denort denort.v8",
+      "mv libdenort.so libdenort.v8.so",
+      `(cd ../.. && cargo build --release --locked -p denort -p denort_desktop --no-default-features --features quickjs)`,
+      "strip --strip-debug ./denort",
+      `zip -r denort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip denort`,
+      `shasum -a 256 denort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip > denort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip.sha256sum`,
+      "strip ./libdenort.so",
+      `zip -r libdenort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip libdenort.so`,
+      `shasum -a 256 libdenort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip > libdenort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip.sha256sum`,
+      "restore_v8_runtimes",
+      "trap - EXIT",
+    ],
+  });
+  const buildDesktopRuntimeStep = step({
+    // Build the desktop runtime shared library (libdenort cdylib) for
+    // laufey-based desktop apps. It is a separate invocation, but
+    // still needs the frame-pointer standard library before its
+    // unwind sections can be removed during packaging.
+    name: "Build desktop runtime",
+    env: {
+      DENO_SNAPSHOT_MINIFY_SOURCES: "1",
+    },
+    run: [
+      `cargo build${buildStdArgs} --release --locked -p denort_desktop`,
+      "df -h",
+    ],
+  });
+  const configureReleaseBuildStep = step(
+    {
+      // do this on PRs as well as main so that PRs can use the cargo build cache from main
+      name: "Configure canary build",
+      if: isNotTag,
+      run: 'echo "DENO_CANARY=true" >> $GITHUB_ENV',
+    },
+    ...(usesFramePointerPanicTrace
+      ? [{
+        name: "Configure frame-pointer panic traces",
+        run: [
+          // `build-std` is unstable, but keeping Deno's pinned stable
+          // compiler plus this narrow opt-in is preferable to moving
+          // release builds to a separate nightly toolchain.
+          'echo "RUSTC_BOOTSTRAP=1" >> "$GITHUB_ENV"',
+          // `RUSTFLAGS` is a multi-line value, but cargo splits it on
+          // spaces only (trimming each piece), so a newline is not a
+          // separator. Append on the same line as the tail of the
+          // existing value, otherwise the added flags fuse into one
+          // bogus token.
+          "{",
+          '  echo "RUSTFLAGS<<__DENO_RUSTFLAGS"',
+          '  echo "$RUSTFLAGS -C force-frame-pointers=yes -C force-unwind-tables=no -C link-arg=-Wl,--no-eh-frame-hdr"',
+          '  echo "__DENO_RUSTFLAGS"',
+          '} >> "$GITHUB_ENV"',
+        ],
+      }]
+      : []),
+  );
   const buildJob = job(
     jobIdForJob("build"),
     {
@@ -770,35 +857,12 @@ const buildJobs = buildItems.map((rawBuildItem) => {
               "if readelf -lW ./denort | grep -q GNU_EH_FRAME; then echo 'PT_GNU_EH_FRAME remains in denort'; exit 1; fi",
               `zip -r denort-${buildItem.arch}-unknown-linux-gnu.zip denort`,
               `shasum -a 256 denort-${buildItem.arch}-unknown-linux-gnu.zip > denort-${buildItem.arch}-unknown-linux-gnu.zip.sha256sum`,
-              "strip --remove-section=.eh_frame --remove-section=.eh_frame_hdr ./libdenort.so",
-              "if readelf -SW ./libdenort.so | grep -Eq '\\.eh_frame(_hdr)?'; then echo 'unwind sections remain in libdenort.so'; exit 1; fi",
-              "if readelf -lW ./libdenort.so | grep -q GNU_EH_FRAME; then echo 'PT_GNU_EH_FRAME remains in libdenort.so'; exit 1; fi",
-              `zip -r libdenort-${buildItem.arch}-unknown-linux-gnu.zip libdenort.so`,
-              `shasum -a 256 libdenort-${buildItem.arch}-unknown-linux-gnu.zip > libdenort-${buildItem.arch}-unknown-linux-gnu.zip.sha256sum`,
-              // QuickJS denort/libdenort for `deno compile --engine quickjs`.
-              // Reuse the same target dir (a second one would exceed runner
-              // disk). Back up the v8 binaries and restore them even if the
-              // QuickJS build fails so later release steps never see a partial
-              // or wrong-engine runtime.
-              "restore_v8_runtimes() {",
-              "  test ! -e denort.v8 || mv -f denort.v8 denort",
-              "  test ! -e libdenort.v8.so || mv -f libdenort.v8.so libdenort.so",
-              "}",
-              "trap restore_v8_runtimes EXIT",
-              "mv denort denort.v8",
-              "mv libdenort.so libdenort.v8.so",
-              `(cd ../.. && cargo build --release --locked -p denort -p denort_desktop --no-default-features --features quickjs)`,
-              "strip --strip-debug ./denort",
-              `zip -r denort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip denort`,
-              `shasum -a 256 denort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip > denort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip.sha256sum`,
-              "strip ./libdenort.so",
-              `zip -r libdenort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip libdenort.so`,
-              `shasum -a 256 libdenort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip > libdenort-quickjs-${buildItem.arch}-unknown-linux-gnu.zip.sha256sum`,
-              "restore_v8_runtimes",
-              "trap - EXIT",
               "./deno types > lib.deno.d.ts",
             ],
           },
+          runtimesPreReleaseStep.if(
+            splitsRuntimes ? isLinux.and(isPr.not()) : isLinux,
+          ),
           step.dependsOn(setupPrebuiltMacStep, installDenoStep)({
             name: "Install rust-codesign",
             if: buildItem.os.equals("macos").and(isDenoland),
@@ -1017,33 +1081,7 @@ const buildJobs = buildItems.map((rawBuildItem) => {
             installRustStep,
             sysRootStep,
           )(
-            {
-              // do this on PRs as well as main so that PRs can use the cargo build cache from main
-              name: "Configure canary build",
-              if: isNotTag,
-              run: 'echo "DENO_CANARY=true" >> $GITHUB_ENV',
-            },
-            ...(usesFramePointerPanicTrace
-              ? [{
-                name: "Configure frame-pointer panic traces",
-                run: [
-                  // `build-std` is unstable, but keeping Deno's pinned stable
-                  // compiler plus this narrow opt-in is preferable to moving
-                  // release builds to a separate nightly toolchain.
-                  'echo "RUSTC_BOOTSTRAP=1" >> "$GITHUB_ENV"',
-                  // `RUSTFLAGS` is a multi-line value, but cargo splits it on
-                  // spaces only (trimming each piece), so a newline is not a
-                  // separator. Append on the same line as the tail of the
-                  // existing value, otherwise the added flags fuse into one
-                  // bogus token.
-                  "{",
-                  '  echo "RUSTFLAGS<<__DENO_RUSTFLAGS"',
-                  '  echo "$RUSTFLAGS -C force-frame-pointers=yes -C force-unwind-tables=no -C link-arg=-Wl,--no-eh-frame-hdr"',
-                  '  echo "__DENO_RUSTFLAGS"',
-                  '} >> "$GITHUB_ENV"',
-                ],
-              }]
-              : []),
+            configureReleaseBuildStep,
             {
               name: "Build release",
               env: {
@@ -1065,14 +1103,12 @@ const buildJobs = buildItems.map((rawBuildItem) => {
                 // output fs space before and after building
                 "df -h",
                 cargoBuildReleaseCommand,
-                // Build the desktop runtime shared library (libdenort cdylib) for
-                // laufey-based desktop apps. It is a separate invocation, but
-                // still needs the frame-pointer standard library before its
-                // unwind sections can be removed during packaging.
-                `cargo build${buildStdArgs} --release --locked -p denort_desktop`,
                 "df -h",
               ],
             },
+            splitsRuntimes
+              ? buildDesktopRuntimeStep.if(isPr.not())
+              : buildDesktopRuntimeStep,
             ...(usesStartupOrder
               ? [{
                 name: "Trace startup order",
@@ -1365,6 +1401,38 @@ const buildJobs = buildItems.map((rawBuildItem) => {
   );
 
   const additionalJobs = [];
+
+  if (splitsRuntimes) {
+    const { restoreCacheStep } = createCacheSteps({
+      ...buildItem,
+      cachePrefix: "build-main",
+    });
+    additionalJobs.push(job(
+      jobIdForJob("build-runtimes"),
+      {
+        name: jobNameForJob("build runtimes"),
+        needs: [preBuildJob],
+        if: isPr.and(preBuildJob.outputs.skip_build.notEquals("true"))
+          .and(notDocsOnly),
+        runsOn: runsOnX86RuntimesBuildRunner,
+        timeoutMinutes: 240,
+        defaults,
+        env,
+        steps: step.if(buildItem.skip.not())(
+          cloneRepoStep,
+          cloneStdSubmoduleStep,
+          installDenoStep,
+          restoreCacheStep,
+          installRustStep,
+          installLldStep,
+          sysRootStep,
+          configureReleaseBuildStep,
+          buildDesktopRuntimeStep,
+          runtimesPreReleaseStep,
+        ),
+      },
+    ));
+  }
 
   {
     const shardedCrates = new Map([
