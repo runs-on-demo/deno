@@ -22,13 +22,21 @@ const cacheVersion = 127;
 
 const ubuntuX86Runner = "ubuntu-24.04";
 const ubuntuARMRunner = "ubuntu-24.04-arm";
-// Benchmark arm B: the Linux jobs that build, lint and test run on RunsOn, on machines of the
-// same shape as GitHub's (4 vCPU, 16 GB), on demand. Stubs, pre-build, bench and ci status stay
-// on GitHub's runners.
-const runsOnX86Runner =
-  "runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false";
-const runsOnARMRunner =
-  "runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false";
+// Benchmark arm C: the Linux jobs that build, lint and test run on RunsOn, each on the machine
+// size arm B's metrics ask for, on several families of one CPU, on spot (RunsOn's default). Stubs,
+// pre-build, bench and ci status stay on GitHub's runners.
+const runsOnX64 = (size: string) =>
+  `runs-on=\${{ github.run_id }}/env=dev-sujoysingh/${size}/image=ubuntu24-full-x64/volume=80gb`;
+const runsOnARM = (size: string) =>
+  `runs-on=\${{ github.run_id }}/env=dev-sujoysingh/${size}/image=ubuntu24-full-arm64/volume=80gb`;
+const runsOnX86Runner = runsOnX64("cpu=4/ram=8+32/family=c8a+m8a+r8a");
+// the release build: all its cores busy while it compiles, 15.1 of 16 GB used in arm B
+const runsOnX86ReleaseBuildRunner = runsOnX64(
+  "cpu=16/ram=32+128/family=c8a+m8a+r8a",
+);
+const runsOnARMRunner = runsOnARM("cpu=4/ram=8+32/family=c9g+m9g+r9g");
+// the debug build and the libs tests: 7.7 and 8.5 GB used in arm B
+const runsOnARMMoreMemoryRunner = runsOnARM("cpu=4/ram=16+32/family=m9g+r9g");
 const ubuntuARMXlRunner = "ubuntu-24.04-arm64-xl";
 const windowsX86Runner = "windows-2022";
 const windowsX86XlRunner = "windows-2022-xl";
@@ -60,7 +68,8 @@ const Runners = {
   linuxArm: {
     os: "linux",
     arch: "aarch64",
-    runner: runsOnARMRunner,
+    runner: runsOnARMMoreMemoryRunner,
+    testRunner: runsOnARMRunner,
   },
   linuxArmXl: {
     os: "linux",
@@ -276,7 +285,7 @@ function handleBuildItems(items: {
 
 // shared steps
 const cloneRepoStep = step({
-  // bench arm B: what RunsOn's machines need before Deno's steps and tests pass
+  // bench, RunsOn arms: what RunsOn's machines need before Deno's steps and tests pass
   name: "bench: RunsOn machine differences",
   if: "startsWith(runner.name, 'runs-on--')",
   run: [
@@ -583,6 +592,8 @@ const buildItems = handleBuildItems([{
   profile: "debug",
 }, {
   ...Runners.linuxX86Xl,
+  runner: runsOnX86ReleaseBuildRunner,
+  testRunner: runsOnX86Runner,
   profile: "release",
   use_sysroot: true,
   // Because CI is so slow on for OSX and Windows, we
@@ -1541,7 +1552,8 @@ const buildJobs = buildItems.map((rawBuildItem) => {
     additionalJobs.push(job(jobIdForJob("test-libs"), {
       name: jobNameForJob("test libs"),
       needs: [buildJob],
-      runsOn: buildItem.testRunner ?? buildItem.runner,
+      // bench arm C: needs the debug build's memory, not the other tests'
+      runsOn: buildItem.runner,
       timeoutMinutes: 30,
       steps: step.if(isNotTag.and(buildItem.skip.not()))(
         cloneRepoStep,

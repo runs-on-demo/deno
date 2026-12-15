@@ -802,7 +802,7 @@ jobs:
     needs:
       - pre_build
     if: needs.pre_build.outputs.skip_build != 'true' && needs.pre_build.outputs.docs_only != 'true'
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=16/ram=32+128/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     environment:
       name: '${{ (github.ref == ''refs/heads/main'' || startsWith(github.ref, ''refs/tags/'')) && ''build'' || '''' }}'
     timeout-minutes: 240
@@ -1286,7 +1286,7 @@ jobs:
     name: 'test ${{ matrix.test_crate }} ${{ matrix.shard_label }}release linux-x86_64'
     needs:
       - build-release-linux-x86_64
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     timeout-minutes: 60
     defaults:
       run:
@@ -1618,7 +1618,7 @@ jobs:
     name: wpt release linux-x86_64
     needs:
       - build-release-linux-x86_64
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     timeout-minutes: 30
     defaults:
       run:
@@ -1735,7 +1735,7 @@ jobs:
     needs:
       - pre_build
     if: needs.pre_build.outputs.skip_build != 'true' && needs.pre_build.outputs.docs_only != 'true'
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     environment:
       name: '${{ (github.ref == ''refs/heads/main'' || startsWith(github.ref, ''refs/tags/'')) && ''build'' || '''' }}'
     timeout-minutes: 240
@@ -1989,7 +1989,7 @@ jobs:
     name: 'test ${{ matrix.test_crate }} ${{ matrix.shard_label }}debug linux-x86_64'
     needs:
       - build-debug-linux-x86_64
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     timeout-minutes: 60
     defaults:
       run:
@@ -2323,7 +2323,7 @@ jobs:
     needs:
       - pre_build
     if: needs.pre_build.outputs.skip_build != 'true' && needs.pre_build.outputs.docs_only != 'true'
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     timeout-minutes: 30
     steps:
       - name: 'bench: RunsOn machine differences'
@@ -2447,7 +2447,7 @@ jobs:
     needs:
       - pre_build
     if: needs.pre_build.outputs.skip_build != 'true' && needs.pre_build.outputs.docs_only != 'true'
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=16+32/family=m9g+r9g/image=ubuntu24-full-arm64/volume=80gb'
     environment:
       name: '${{ (github.ref == ''refs/heads/main'' || startsWith(github.ref, ''refs/tags/'')) && ''build'' || '''' }}'
     timeout-minutes: 240
@@ -2599,7 +2599,7 @@ jobs:
     name: 'test ${{ matrix.test_crate }} ${{ matrix.shard_label }}debug linux-aarch64'
     needs:
       - build-debug-linux-aarch64
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c9g+m9g+r9g/image=ubuntu24-full-arm64/volume=80gb'
     timeout-minutes: 30
     defaults:
       run:
@@ -2838,7 +2838,7 @@ jobs:
     name: test libs debug linux-aarch64
     needs:
       - build-debug-linux-aarch64
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m9g.xlarge/image=ubuntu24-full-arm64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=16+32/family=m9g+r9g/image=ubuntu24-full-arm64/volume=80gb'
     timeout-minutes: 30
     steps:
       - name: 'bench: RunsOn machine differences'
@@ -2982,7 +2982,7 @@ jobs:
         include:
           - os: linux
             arch: x86_64
-            runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+            runner: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
             profile: debug
             job: lint
           - os: windows
@@ -3114,7 +3114,7 @@ jobs:
     needs:
       - pre_build
     if: needs.pre_build.outputs.skip_build != 'true' && needs.pre_build.outputs.skip_deno_core_test != 'true' && needs.pre_build.outputs.docs_only != 'true'
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     timeout-minutes: 60
     defaults:
       run:
@@ -3357,7 +3357,7 @@ jobs:
     needs:
       - pre_build
     if: needs.pre_build.outputs.skip_build != 'true' && needs.pre_build.outputs.docs_only != 'true'
-    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/family=m8azn.xlarge/image=ubuntu24-full-x64/volume=80gb/spot=false'
+    runs-on: 'runs-on=${{ github.run_id }}/env=dev-sujoysingh/cpu=4/ram=8+32/family=c8a+m8a+r8a/image=ubuntu24-full-x64/volume=80gb'
     timeout-minutes: 60
     defaults:
       run:
